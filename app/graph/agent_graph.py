@@ -1,5 +1,5 @@
 from langgraph.graph import StateGraph, START, END
-from langgraph.checkpoint.memory import MemorySaver
+from langgraph.checkpoint.memory import InMemorySaver
 from app.nodes.ingest_node import ingest_documents
 from app.nodes.query_rewriter_node import query_rewriter
 from app.nodes.decide_retrieval import decide_retrieval
@@ -23,7 +23,7 @@ class AgentGraph:
         self.check_sufficient = check_sufficient
         self.answer = answer
         self.workflow = None
-        self.checkpoint = MemorySaver()
+        self.checkpoint = InMemorySaver()
         
     def should_continue(self, state: AgentState):
         if state['iterations'] >= state['max_iterations']:

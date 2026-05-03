@@ -66,7 +66,7 @@ def health():
 @app.post("/upload", response_model=UploadResponse)
 async def upload(file: UploadFile = File(...)):
     if file.content_type != "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
-        raise HTTPException(status_code=415, detail="Only PDF files are supported.")
+        raise HTTPException(status_code=415, detail="Only Excel (.xlsx) files are supported.")
 
     save_path = os.path.join(BASE_DOCS_DIR, file.filename)
     with open(save_path, "wb") as f:

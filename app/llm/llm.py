@@ -10,6 +10,9 @@ except Exception as e:
 
 #---------------initializing model(LLM)---------------------
 try:
-    model = ChatGroq(model="llama-3.3-70b-versatile", temperature=0.2)
+    _model1 = ChatGroq(model="openai/gpt-oss-120b", temperature=0.2)
+    _model2 = ChatGroq(model="llama-3.3-70b-versatile", temperature=0.2)
+
+    model = _model1.with_fallbacks([_model2])
 except Exception as e:
     raise RuntimeError(f"Failed to initialize model: {e}")
