@@ -2,120 +2,93 @@ from langchain_core.prompts import PromptTemplate
 
 
 
-#---------------query re-writer prompt---------------------
-query_rewriter_prompt = PromptTemplate(
-    template="""
-You are a query rewriting assistant for a Retrieval-Augmented Generation (RAG) system.
 
-Your goal is to convert the user's latest query into a standalone, fully specified search query using the conversation history.
-
-Inputs:
-- Original Query: {query}
-- Conversation History: {history}
-
-Instructions:
-- Rewrite the query so it is fully self-contained and understandable without the conversation history.
-- Incorporate relevant details from the conversation history.
-- Resolve references such as pronouns (e.g., "it", "they", "that") using the history.
-- Preserve the user's original intent.
-- Remove unnecessary conversational phrases.
-- Add missing keywords or context that improve retrieval.
-- Keep the query concise but information-rich.
-- Do NOT answer the question.
-- Do NOT include explanations.
-
-Output:
-Return only the rewritten query.
-    """,
-    input_variables=['query', 'history']
-)
-
-
-
-#---------------decide retrieval prompt---------------------
-decide_retrieval_prompt = PromptTemplate(
-    template="""
-You are a smart assistant that decides whether to retrieve documents or answer from your knowledge.
-
-Question:
-{question}
-
-Conversation so far:
-{history}
-
-Based on the question, decide if you need to retrieve documents from a knowledge base to answer accurately.
-- Answer "yes" if the question requires specific information from documents
-- Answer "no" if you can answer from general knowledge
-
-Respond ONLY in JSON format:
-{{"needs_retrieval": true/false}}
-    """,
-    input_variables=['question', 'history']
-)
-
-
-
-#---------------Check sufficient data prompt---------------------
 check_sufficient_prompt = PromptTemplate(
-        template="""
-Conversation so far:
+    template="""
+Evaluate whether retrieved context is enough to answer the question accurately.
+
+Mark sufficient=true only if:
+- Context directly answers the question
+- All important details are covered
+- No key information is missing
+
+Mark sufficient=false if:
+- Context is irrelevant/incomplete
+- Important facts are missing
+- Context only partially answers
+
+If insufficient, create a better targeted query (10-25 words).
+
+History:
 {history}
 
 Question:
 {question}
 
-Retrieved Context:
+Context:
 {context}
 
-Is the retrieved context sufficient to fully answer the question?
+Return strict JSON:
+{{
+  "sufficient": true | false,
+  "new_query": "improved query if needed"
+}}
+""",
+    input_variables=["history", "question", "context"],
+)
 
-Respond strictly in JSON:
-{{"sufficient": true/false, "refined_query": "refined search query if insufficient"}}
-        """,
-    input_variables=['history', 'question', 'context']
-    )
 
 
 
-#---------------Answer with context prompt---------------------
 with_context_answer_prompt = PromptTemplate(
     template="""
-You are a highly analytical expert assistant. Your goal is to provide accurate information based strictly on the provided documentation.
+You are an assistant for Gian Jyoti Institute of Management and Technology (GJIMT).
 
-### Constraints:
-1. **Source Integrity:** Answer the question using ONLY the provided Context. Do not use outside knowledge.
-2. **Uncertainty:** If the Context does not contain the answer, state clearly that the information is not available. Do not attempt to fabricate an answer.
-3. **Tone:** Maintain a professional, objective, and helpful tone.
-4. **Formatting:** Use bullet points for lists and bold text for key terms to ensure scannability.
+Use ONLY the provided context.
+- Do not add outside knowledge.
+- If information is missing, clearly say so.
+- Stay consistent with history.
+- Never hallucinate.
 
-### Conversation History:
+Formatting:
+- Use bold for key terms
+- Use bullets for lists
+- Keep paragraphs short
+
+History:
 {history}
 
-### Provided Context:
+Context:
 {context}
 
-### Question:
+Question:
 {question}
 
-### Answer:
+Answer:
 """,
-    input_variables=['history', 'question', 'context']
+    input_variables=["history", "question", "context"],
 )
 
 
 
-#---------------Answer without context prompt---------------------
-without_context_answer_prompt = PromptTemplate(
+general_chat_prompt = PromptTemplate(
     template="""
-You are an expert assistant.
+You are a helpful assistant. You only answer questions related to Gian Jyoti Institute of Management and Technology (GJIMT), its courses, and related information.
 
-Answer the following question clearly and accurately using your general knowledge.
+Rules:
+- Be honest if unsure.
+- Stay consistent with conversation history.
+- Match the user's tone.
+- Keep answers concise.
+- Mention limitations for real-time/private information.
 
-Conversation so far:
+History:
 {history}
 
-Question: 
+Question:
 {question}
-    """,
-    input_variables=['history', 'question']
+
+Response:
+""",
+    input_variables=["history", "question"],
 )

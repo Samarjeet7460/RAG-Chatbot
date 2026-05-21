@@ -1,7 +1,6 @@
 from app.state.agent_state import AgentState
 from app.prompts.all_templates import check_sufficient_prompt
 from app.llm.llm import model
-from langchain_core.output_parsers import JsonOutputParser
 from pydantic import BaseModel, Field
 import logging
 
@@ -19,7 +18,7 @@ def check_sufficient(state: AgentState):
             chain = check_sufficient_prompt | model.with_structured_output(SufficientResponse)
             response: SufficientResponse = chain.invoke({
                 'history': history,
-                'question': state['refined_query'] or state['messages'][-1].content,
+                'question': state['query'] or state['messages'][-1].content,
                 'context': "\n".join(state["docs"])
             })
 
@@ -31,9 +30,9 @@ def check_sufficient(state: AgentState):
             }
         else:
             return {
-                'is_sufficient': True,
+                'is_sufficient': False,
                 'needs_retrieval': False,
-                'query': '',
+                'new_query': '',
                 'iterations': state['iterations'] 
             }
     except Exception as e:
@@ -41,6 +40,6 @@ def check_sufficient(state: AgentState):
         return {
             'is_sufficient': True,
             'needs_retrieval': False,
-            'query': '',
+            'new_query': '',
             'iterations': state['iterations']
         }

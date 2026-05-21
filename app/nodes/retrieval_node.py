@@ -1,28 +1,16 @@
 from app.state.agent_state import AgentState
 from app.embeddings_model.sentence_transformer import embedding, bm25
 from app.vector_store.pinecone import index
-from app.reranker.bge_reranker import rerank
 import logging
 
 # ── Constants ────────────────────────────────────────────────────────────────
 EMBEDDING_INSTRUCTION = "Represent this sentence for searching relevant passages: "
 DEFAULT_ALPHA = 0.5
 INITIAL_TOP_K = 15
-RERANK_TOP_K = 10
+MIN_SCORE_THRESHOLD = 0.30
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
-def _resolve_query(state: AgentState) -> str | None:
-    """Return the most refined available query, using explicit None checks."""
-    for key in ("refined_query", "new_query", "query"):
-        value = state.get(key)
-        if value is not None:
-            return value
-    messages = state.get("messages")
-    if messages:
-        return messages[-1].content
-    return None
-
 
 def _validate_alpha(alpha: float) -> None:
     if not isinstance(alpha, (int, float)) or not 0.0 <= alpha <= 1.0:
@@ -36,15 +24,50 @@ def _encode_sparse(query: str) -> dict:
     return raw_sparse
 
 
-# ── Retrieve Node ─────────────────────────────────────────────────────────────
-def retrieve(state: AgentState) -> dict:
+def _extract_query_string(state: AgentState) -> str:
+    query = state.get("new_query") or state.get("query")
+    if query:
+        return str(query).strip()
 
+    messages = state.get("messages", [])
+    if not messages:
+        raise ValueError("No query found in state: 'new_query', 'query', and 'messages' are all empty.")
+
+    last_message = messages[-1]
+
+    if hasattr(last_message, "content"):
+        return str(last_message.content).strip()
+
+    if isinstance(last_message, dict):
+        return str(last_message.get("content", "")).strip()
+
+    return str(last_message).strip()
+
+
+def _filter_by_score(matches: list, min_score: float) -> list:
+    return [m for m in matches if m.get("score", 0.0) >= min_score]
+
+
+def _deduplicate(docs: list[str]) -> list[str]:
+    seen = set()
+    result = []
+    for doc in docs:
+        if doc not in seen:
+            seen.add(doc)
+            result.append(doc)
+    return result
+
+
+# ── Retrieve Node ─────────────────────────────────────────────────────────────
+
+def retrieve(state: AgentState) -> dict:
     iterations = state.get("iterations", 0)
 
+    # ── 1. Validate inputs ────────────────────────────────────────────────────
     try:
-        query = _resolve_query(state)
+        query = _extract_query_string(state)
         if not query:
-            raise ValueError("No query found in state.")
+            raise ValueError("Extracted query is empty.")
 
         alpha = state.get("alpha", DEFAULT_ALPHA)
         _validate_alpha(alpha)
@@ -59,7 +82,8 @@ def retrieve(state: AgentState) -> dict:
 
     # ── 2. Encode ─────────────────────────────────────────────────────────────
     try:
-        dense_query = embedding.embed_query(EMBEDDING_INSTRUCTION + query)
+        dense_input = EMBEDDING_INSTRUCTION + query if EMBEDDING_INSTRUCTION else query
+        dense_query = embedding.embed_query(dense_input)
         raw_sparse = _encode_sparse(query)
 
         scaled_dense = [v * alpha for v in dense_query]
@@ -83,30 +107,34 @@ def retrieve(state: AgentState) -> dict:
             filter={"user_id": state["user_id"]},
         )
 
-        docs = [
+        matches = result.get("matches", [])
+
+        # ── 4. Filter by score ────────────────────────────────────────────────
+        filtered_matches = _filter_by_score(matches, min_score=MIN_SCORE_THRESHOLD)
+
+        if not filtered_matches:
+            logging.warning(
+                f"No matches passed the score threshold ({MIN_SCORE_THRESHOLD}). "
+                f"Raw match scores: {[round(m.get('score', 0), 4) for m in matches]}"
+            )
+
+        # ── 5. Extract + deduplicate text ─────────────────────────────────────
+        raw_docs = [
             match.get("metadata", {}).get("text")
-            for match in result.get("matches", [])
+            for match in filtered_matches
             if match.get("metadata", {}).get("text")
         ]
-
-        # logging.debug(
-        #     f"Retrieved {len(docs)}/{INITIAL_TOP_K} docs before rerank "
-        #     f"| alpha={alpha} | query='{query[:80]}'"
-        # )
-
-        # if docs:
-        #     docs = rerank(query=query, docs=docs, top_k=RERANK_TOP_K)
-        #     logging.debug(f"Reranked to top {len(docs)} docs")
+        docs = _deduplicate(raw_docs)
 
         return {
             "docs": docs,
-            "iterations": iterations + 1,  
+            "iterations": iterations + 1,
         }
 
     except Exception as e:
         logging.exception(f"Retrieval query failed: {e}")
         return {
             "docs": [],
-            "iterations": iterations,   
+            "iterations": iterations,
             "retrieval_error": str(e),
         }

@@ -1,5 +1,9 @@
 from langchain_groq import ChatGroq
+from langchain_ollama import ChatOllama
 from dotenv import load_dotenv
+import logging
+from langchain_google_genai import ChatGoogleGenerativeAI
+import os
 
 #---------------Loading environment variables---------------------
 try:
@@ -10,9 +14,7 @@ except Exception as e:
 
 #---------------initializing model(LLM)---------------------
 try:
-    _model1 = ChatGroq(model="openai/gpt-oss-120b", temperature=0.2)
-    _model2 = ChatGroq(model="llama-3.3-70b-versatile", temperature=0.2)
-
-    model = _model1.with_fallbacks([_model2])
+    model = ChatGroq(model="llama-3.3-70b-versatile", temperature=0.5)
 except Exception as e:
+    logging.error(f"Error while initializing the model: {e}")
     raise RuntimeError(f"Failed to initialize model: {e}")
